@@ -1,36 +1,121 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Folio
 
-## Getting Started
+The public, read-only site for published Folio notes at `https://folio.adityapunmiya.com/<id>`.
 
-First, run the development server:
+[![React Version](https://img.shields.io/badge/React-19.3-61DAFB?style=flat-square&logo=react)](https://react.dev/)
+[![Next.js](https://img.shields.io/badge/Next.js-16.4-000000?style=flat-square&logo=nextdotjs)](https://nextjs.org/)
+[![Tailwind CSS](https://img.shields.io/badge/Tailwind-v4.3-38B2AC?style=flat-square&logo=tailwind-css)](https://tailwindcss.com/)
 
-```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+## Overview
+
+Users with the `tools.folio-publish` permission can publish non-encrypted Folio notes from the Tools app. The Go Tools service writes a snapshot of the note to the admin's private Cloudflare R2 bucket and then asks this site to refresh its cache. This site only reads from R2 (with a read-only key) and renders the note as a standalone page. Anyone with the link can view it, and nothing is indexed by search engines.
+
+## Architecture
+
+This section explains the technologies and physical layout of the Folio site.
+
+- **Framework**: Built with React 19 and Next.js 16 (App Router) with Cache Components, Partial Prefetching and the React Compiler
+- **Package manager**: Managed and executed using `bun`
+- **Runtime**: Runs on Bun on Vercel (`vercel.json` sets `bunVersion`), like the Portfolio
+- **Styling**: Tailwind CSS v4 with `@tailwindcss/typography`, Inter loaded through `next/font`, and the dark, violet-accented Markdown look from the Tools app
+- **Storage**: Reads `notes/<id>.json` from Cloudflare R2 over the S3 API, signed with SigV4 by `aws4fetch` (path-style, region `auto`)
+- **Rendering**: Server Components only. Markdown is rendered on the server with `react-markdown`, `remark-gfm` and `rehype-highlight`; raw HTML is skipped
+- **Link previews**: `generateMetadata` adds Open Graph and Twitter tags for each note, and `app/[id]/opengraph-image.tsx` draws a 1200×630 PNG with `ImageResponse` from `next/og`. The image uses Inter Bold and Medium from `assets/fonts` (SIL Open Font License, see `assets/fonts/OFL.txt`), read from disk once per server
+- **Caching**: Each note is read in a `use cache` function with `cacheLife("max")` and the tag `note:<id>`. The `[id]` route sets `ensureStatic = "navigation"`, so the first visit to a note renders it completely (and can still return a real `404`) and later visits are served from the cache. The Tools service calls `/api/revalidate` after every publish, update or unpublish, which runs `revalidateTag("note:<id>", { expire: 0 })` so the next visit renders fresh content. The Open Graph image reads the note through the same cached function, so it carries the same tag and is refreshed by the same call
+
+### Project structure
+
+- `app/[id]/page.tsx`: The note page (title, "Updated" date, rendered Markdown) and its link preview metadata
+- `app/[id]/opengraph-image.tsx`: The generated link preview image for a note
+- `app/api/revalidate/route.ts`: Cache invalidation webhook for the Tools service
+- `app/api/markdown/[id]/route.ts`: The Markdown version of a note (`text/markdown`)
+- `app/not-found.tsx`: The "This note isn't available" page
+- `app/robots.ts`: Disallows all crawlers
+- `components/Markdown.tsx`: Markdown renderer with the image allowlist and safe external links
+- `lib/`: Environment validation (Valibot), id helpers, the R2 client, the cached note reader, the Markdown to plain text excerpt for descriptions, and the font coverage check for the preview image
+- `assets/fonts/`: Inter Bold and Medium, subset for the preview image, with the font license
+- `proxy.ts`: Sends paths that are not a lowercase UUIDv4 straight to the not-found page, without touching R2 or the cache, and serves the Markdown version for `/<id>.md` or `Accept: text/markdown`
+- `vercel.json`: Selects the Bun runtime on Vercel
+
+## Features
+
+This section outlines the capabilities of the Folio site.
+
+- **Permanent links**: Notes are addressed by a random, lowercase UUIDv4 that never changes, even across unpublish and publish
+- **Fast reads**: Notes are cached until the Tools service invalidates them, so R2 is only read after a change
+- **Safe Markdown**: GitHub Flavored Markdown with syntax highlighting, no raw HTML, external links open with `rel="noopener noreferrer nofollow"`, and images only load from `res.cloudinary.com`, `github.com` and `*.githubusercontent.com` (other images render as a link)
+- **Private by default**: Every response sends `X-Robots-Tag: noindex, nofollow`, every page has a `noindex, nofollow` robots meta tag. `robots.txt` allows crawling on purpose: social preview bots (X, LinkedIn) only fetch pages robots.txt allows, and search engines must be able to fetch a page to see its `noindex`
+- **Security headers**: A strict Content Security Policy (images limited to the allowed hosts, no `unsafe-eval` in production), HSTS, `X-Frame-Options: DENY` and friends
+- **No tracking**: No analytics and no client code beyond what Next.js ships
+- **Link previews**: Shared links unfurl with the note title, a description made from the first 160 characters of the note as plain text (or "A note shared with Folio"), the update time and a generated image with the title, the "Updated" date and the Folio wordmark on the dark, violet background. Titles longer than three lines end with an ellipsis. Characters that Inter can't draw (such as emoji or CJK) are left out of the image, because `next/og` would otherwise download fallback fonts and emoji from Google Fonts and jsDelivr while rendering; a title with nothing left shows a generic Folio image. Missing notes get the generic image too, never an error
+- **Markdown for agents and tools**: Every note is also available as plain Markdown at `/<id>.md` or through `Accept: text/markdown`, like the Portfolio's pages
+
+## Platform routing
+
+- `/`: Redirects (`307`) to `https://adityapunmiya.com`
+- `/<id>`: The published note, or a `404` "This note isn't available" page. Requests that prefer `text/markdown` in `Accept` get the Markdown version instead (`Vary: Accept`)
+- `/<id>.md`: The note as Markdown (`# Title`, `_Updated <date>_`, then the note), with a `Link: rel="canonical"` header pointing at the HTML page. Uses the same cache as the HTML page
+- `/<id>/opengraph-image`: The note's `1200×630` PNG preview, referenced from the page's `og:image` and `twitter:image` tags (with a build hash query string). It is not routed through the proxy, which only handles single-segment paths
+- `/api/revalidate`: `POST` with `Authorization: Bearer <FOLIO_REVALIDATE_SECRET>` and `{"id":"<id>"}`. Returns `401` for a missing or wrong secret and `400` for an invalid body or id
+- `/robots.txt`: Allows crawling (pages themselves are `noindex, nofollow`)
+
+## Getting started
+
+This section explains how to run the Folio site locally.
+
+### Prerequisites
+
+- [Bun](https://bun.sh/) to manage dependencies and run scripts
+- An R2 bucket (or any S3-compatible endpoint) holding `notes/<id>.json` objects
+
+### Configuration
+
+Set these variables in your `.env` file (see `.env.sample`). The app validates them at startup and the build fails when one is missing:
+
+| Variable                  | Description                                                                     | Required |
+| :------------------------ | :------------------------------------------------------------------------------ | :------: |
+| `R2_ACCOUNT_ID`           | Cloudflare account id, used to build the default R2 endpoint                    | **Yes**  |
+| `R2_ACCESS_KEY_ID`        | Access key id of a read-only R2 API token                                       | **Yes**  |
+| `R2_SECRET_ACCESS_KEY`    | Secret access key of that token                                                 | **Yes**  |
+| `R2_BUCKET`               | Bucket that holds the published notes                                           | **Yes**  |
+| `R2_ENDPOINT`             | Overrides `https://<R2_ACCOUNT_ID>.r2.cloudflarestorage.com`, for local testing |    No    |
+| `FOLIO_PUBLIC_URL`        | This site's own public origin, used for canonical links and preview URLs        | **Yes**  |
+| `HOME_URL`                | Where `/` redirects                                                             | **Yes**  |
+| `FOLIO_REVALIDATE_SECRET` | Shared secret (32+ characters) the Tools service sends to `/api/revalidate`     | **Yes**  |
+
+### Object format
+
+Each published note is stored as `notes/<id>.json`:
+
+```json
+{
+  "v": 1,
+  "title": "Note title",
+  "updated_at": "2026-12-01T09:30:00Z",
+  "markdown": "# Hello"
+}
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Objects that are missing, not valid JSON, or not in this shape are shown as not available.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+### Running locally
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+Install dependencies and start the development server:
 
-## Learn More
+```bash
+bun install
+bun run dev
+```
 
-To learn more about Next.js, take a look at the following resources:
+Open `http://localhost:3000/<id>` in your browser.
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+### Build and run the production server
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+Build the app and start the Node server. It serves the revalidation route handler and the proxy, so it is not a static export:
 
-## Deploy on Vercel
+```bash
+bun run build
+bun start
+```
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+The build validates the environment, so copy `.env.sample` to `.env` and fill it in first. No notes are read from R2 during the build.
