@@ -51,5 +51,7 @@ export function proxy(request: NextRequest) {
 }
 
 export const config = {
-  matcher: ["/((?!_next/|api/|robots\\.txt$|favicon\\.ico$)[^/]+)"],
+  matcher: [
+    "/((?!_next/|api/|robots\\.txt$|favicon\\.ico$|icon\\.ico$|apple-icon\\.png$)[^/]+)",
+  ],
 };

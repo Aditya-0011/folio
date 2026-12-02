@@ -30,8 +30,9 @@ This section explains the technologies and physical layout of the Folio site.
 - `app/api/revalidate/route.ts`: Cache invalidation webhook for the Tools service
 - `app/api/markdown/[id]/route.ts`: The Markdown version of a note (`text/markdown`)
 - `app/not-found.tsx`: The "This note isn't available" page
-- `app/robots.ts`: Disallows all crawlers
-- `components/Markdown.tsx`: Markdown renderer with the image allowlist and safe external links
+- `app/robots.ts`: Allows crawling, while every page stays `noindex, nofollow`
+- `app/favicon.ico`, `app/icon.ico`, `app/apple-icon.png`: The same icons as the Portfolio
+- `components/Markdown.tsx`: Markdown renderer with safe images and external links
 - `lib/`: Environment validation (Valibot), id helpers, the R2 client, the cached note reader, the Markdown to plain text excerpt for descriptions, and the font coverage check for the preview image
 - `assets/fonts/`: Inter Bold and Medium, subset for the preview image, with the font license
 - `proxy.ts`: Sends paths that are not a lowercase UUIDv4 straight to the not-found page, without touching R2 or the cache, and serves the Markdown version for `/<id>.md` or `Accept: text/markdown`
@@ -43,9 +44,9 @@ This section outlines the capabilities of the Folio site.
 
 - **Permanent links**: Notes are addressed by a random, lowercase UUIDv4 that never changes, even across unpublish and publish
 - **Fast reads**: Notes are cached until the Tools service invalidates them, so R2 is only read after a change
-- **Safe Markdown**: GitHub Flavored Markdown with syntax highlighting, no raw HTML, external links open with `rel="noopener noreferrer nofollow"`, and images only load from `res.cloudinary.com`, `github.com` and `*.githubusercontent.com` (other images render as a link)
+- **Safe Markdown**: GitHub Flavored Markdown with syntax highlighting, no raw HTML, external links open with `rel="noopener noreferrer nofollow"`, and images load from any web address (`http` is upgraded to `https`) without sending a referrer, while relative image paths, which have nothing to point at here, render as their label
 - **Private by default**: Every response sends `X-Robots-Tag: noindex, nofollow`, every page has a `noindex, nofollow` robots meta tag. `robots.txt` allows crawling on purpose: social preview bots (X, LinkedIn) only fetch pages robots.txt allows, and search engines must be able to fetch a page to see its `noindex`
-- **Security headers**: A strict Content Security Policy (images limited to the allowed hosts, no `unsafe-eval` in production), HSTS, `X-Frame-Options: DENY` and friends
+- **Security headers**: A strict Content Security Policy (images from this site or any `https` address, no `unsafe-eval` in production), HSTS, `X-Frame-Options: DENY` and friends
 - **No tracking**: No analytics and no client code beyond what Next.js ships
 - **Link previews**: Shared links unfurl with the note title, a description made from the first 160 characters of the note as plain text (or "A note shared with Folio"), the update time and a generated image with the title, the "Updated" date and the Folio wordmark on the dark, violet background. Titles longer than three lines end with an ellipsis. Characters that Inter can't draw (such as emoji or CJK) are left out of the image, because `next/og` would otherwise download fallback fonts and emoji from Google Fonts and jsDelivr while rendering; a title with nothing left shows a generic Folio image. Missing notes get the generic image too, never an error
 - **Markdown for agents and tools**: Every note is also available as plain Markdown at `/<id>.md` or through `Accept: text/markdown`, like the Portfolio's pages

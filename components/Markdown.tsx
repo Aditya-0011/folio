@@ -5,16 +5,12 @@ import remarkGfm from "remark-gfm";
 import "@/components/markdown.css";
 
 const EXTERNAL = /^(https?:)?\/\//i;
-const IMAGE_HOSTS = ["res.cloudinary.com", "github.com"];
-const IMAGE_HOST_SUFFIX = ".githubusercontent.com";
 const EXTERNAL_REL = "noopener noreferrer nofollow";
 
 function allowedImage(src: string) {
   try {
-    const url = new URL(src);
-    if (url.protocol !== "https:") return false;
-    const host = url.hostname.toLowerCase();
-    return IMAGE_HOSTS.includes(host) || host.endsWith(IMAGE_HOST_SUFFIX);
+    const { protocol } = new URL(src);
+    return protocol === "https:" || protocol === "http:";
   } catch {
     return false;
   }

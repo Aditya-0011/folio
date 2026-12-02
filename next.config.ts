@@ -19,7 +19,7 @@ const contentSecurityPolicy = [
     .filter(Boolean)
     .join(" "),
   "style-src 'self' 'unsafe-inline'",
-  "img-src 'self' https://res.cloudinary.com https://github.com https://*.githubusercontent.com",
+  "img-src 'self' https:",
   "font-src 'self'",
   ["connect-src 'self'", isDev ? "ws: wss:" : ""].filter(Boolean).join(" "),
   "frame-src 'none'",
