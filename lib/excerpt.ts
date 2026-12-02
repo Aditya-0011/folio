@@ -56,7 +56,54 @@ export function truncate(text: string, maxLength: number) {
   return `${cut.replace(/[\s.,;:!?\-–—]+$/, "")}…`;
 }
 
+const FENCE = /^ {0,3}(```|~~~)[^\n]*\n[\s\S]*?(?:\n {0,3}\1[^\n]*|$)/gm;
+const HEADING = /^ {0,3}#{1,6}(?:\s|$)/;
+const RULE = /^ {0,3}(?:(?:[-*_] *){3,}|=+ *)$/;
+const TABLE_DELIMITER = /^ {0,3}\|?(?: *:?-+:? *\|)+ *:?-*:? *\|?$/;
+const LINK_OR_URL =
+  /!?\[[^\]\n]*\]\([^)\n]*\)|!?\[[^\]\n]*\]\[[^\]\n]*\]|<[^>\s]+>|https?:\/\/\S+|[\w.+-]+@[\w-]+(?:\.[\w-]+)+/g;
+
+function proseLines(block: string) {
+  const lines = block.split("\n");
+  const kept: string[] = [];
+  for (const line of lines) {
+    if (RULE.test(line)) {
+      if (kept.length > 0 && /^ {0,3}(?:=+|-+) *$/.test(line)) kept.pop();
+      continue;
+    }
+    if (HEADING.test(line)) continue;
+    kept.push(line);
+  }
+  return kept.join("\n").trim();
+}
+
+function isLinkList(block: string) {
+  const links = block.match(LINK_OR_URL);
+  if (!links) return false;
+  const rest = block.replace(LINK_OR_URL, " ").replace(/[|·•,/\\\-–—:]/g, " ");
+  return rest.trim().split(/\s+/).filter(Boolean).length < 2;
+}
+
+function proseText(markdown: string) {
+  return markdown
+    .replace(/\r\n?/g, "\n")
+    .replace(FENCE, "\n")
+    .split(/\n\s*\n/)
+    .map(proseLines)
+    .filter(
+      (block) =>
+        block &&
+        !block.split("\n").some((line) => TABLE_DELIMITER.test(line)) &&
+        !isLinkList(block),
+    )
+    .map(markdownToPlainText)
+    .filter(Boolean)
+    .join(" ");
+}
+
 export function noteDescription(markdown: string, title: string) {
-  const text = markdownToPlainText(withoutLeadingTitle(markdown, title));
+  const text =
+    proseText(markdown) ||
+    markdownToPlainText(withoutLeadingTitle(markdown, title));
   return text ? truncate(text, MAX_LENGTH) : DEFAULT_DESCRIPTION;
 }
