@@ -13,8 +13,16 @@ import { TableKit } from "@tiptap/extension-table";
 import { TaskItem, TaskList } from "@tiptap/extension-list";
 import { Placeholder } from "@tiptap/extensions";
 
+import {
+  NOTEPAD_SOURCE,
+  clipMarkdown,
+  parseClip,
+  readClipperMessage,
+  type Clip,
+} from "@/components/notepad/clips";
 import { MarkdownPaste } from "@/components/notepad/markdown-paste";
 import {
+  readDelivered,
   readNote,
   requestPersistence,
   writeNote,
@@ -83,18 +91,50 @@ function commit(
   editor: Editor,
   timer: TimerRef,
   setStatus: (status: Status) => void,
-) {
+  deliveredIds?: string[],
+): Promise<boolean> {
   if (timer.current !== null) {
     window.clearTimeout(timer.current);
     timer.current = null;
   }
-  return writeNote({
-    markdown: editor.getMarkdown(),
-    updatedAt: Date.now(),
-  }).then(
-    () => setStatus("saved"),
-    () => setStatus("error"),
+  return writeNote(
+    { markdown: editor.getMarkdown(), updatedAt: Date.now() },
+    deliveredIds,
+  ).then(
+    () => {
+      setStatus("saved");
+      return true;
+    },
+    () => {
+      setStatus("error");
+      return false;
+    },
   );
+}
+
+function appendClips(editor: Editor, clips: Clip[]) {
+  const markdown = clips.map(clipMarkdown).join("\n\n");
+  if (editor.isEmpty) {
+    editor.commands.setContent(markdown, { contentType: "markdown" });
+    return;
+  }
+  editor.commands.insertContentAt(editor.state.doc.content.size, markdown, {
+    contentType: "markdown",
+    updateSelection: false,
+  });
+}
+
+function postToClipper(message: Record<string, unknown>) {
+  window.postMessage(
+    { source: NOTEPAD_SOURCE, ...message },
+    window.location.origin,
+  );
+}
+
+function rawIds(raw: unknown[]): string[] {
+  return raw
+    .map((item) => (item as { id?: unknown } | null)?.id)
+    .filter((id): id is string => typeof id === "string");
 }
 
 function broadcast(
@@ -185,6 +225,42 @@ export default function Notepad() {
     if (!editor) return;
     editorRef.current = editor;
     let cancelled = false;
+    let ready = false;
+    let receiving: Promise<void> = Promise.resolve();
+
+    const receive = (requestId: string, raw: unknown[]) => {
+      receiving = receiving.then(async () => {
+        if (cancelled) return;
+        const clips = raw
+          .map(parseClip)
+          .filter((clip): clip is Clip => clip !== null)
+          .sort((a, b) => a.createdAt - b.createdAt);
+        try {
+          const delivered = await readDelivered();
+          const fresh = clips.filter((clip) => !delivered.has(clip.id));
+          if (fresh.length > 0) {
+            appendClips(editor, fresh);
+            const saved = await commit(editor, timer, setStatus, [
+              ...delivered,
+              ...fresh.map((clip) => clip.id),
+            ]);
+            if (!saved) return;
+          }
+          postToClipper({ type: "ack", requestId, ids: rawIds(raw) });
+        } catch {
+          setStatus("error");
+        }
+      });
+    };
+
+    const onClipper = (event: MessageEvent) => {
+      if (!ready) return;
+      const message = readClipperMessage(event);
+      if (!message) return;
+      if (message.type === "ping") postToClipper({ type: "ready" });
+      else receive(message.requestId, message.clips);
+    };
+    window.addEventListener("message", onClipper);
 
     const load = async () => {
       try {
@@ -202,6 +278,8 @@ export default function Notepad() {
       const hello: SyncMessage = { type: "hello", from: TAB_ID };
       channel.current?.postMessage(hello);
       editor.setEditable(true, false);
+      ready = true;
+      postToClipper({ type: "ready" });
       editor.commands.focus("end");
       requestPersistence();
     };
@@ -263,6 +341,7 @@ export default function Notepad() {
       document.removeEventListener("visibilitychange", onVisibility);
       window.removeEventListener("pagehide", flush);
       window.removeEventListener("keydown", onKey);
+      window.removeEventListener("message", onClipper);
     };
   }, [editor]);
 

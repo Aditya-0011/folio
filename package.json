@@ -7,7 +7,9 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
-    "format": "prettier --write ."
+    "format": "prettier --write .",
+    "extension:build": "bun extension/build.ts",
+    "extension:typecheck": "tsc -p extension"
   },
   "dependencies": {
     "@tiptap/extension-list": "3.35.2",
@@ -30,6 +32,8 @@
   "devDependencies": {
     "@tailwindcss/turbopack": "4.3.5",
     "@tailwindcss/typography": "^0.5.20",
+    "@types/bun": "^1.4.5",
+    "@types/chrome": "^0.3.10",
     "@types/node": "^26.6.12",
     "@types/react": "^19",
     "@types/react-dom": "^19",

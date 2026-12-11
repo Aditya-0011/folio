@@ -1,6 +1,8 @@
 const DB_NAME = "folio-notepad";
 const STORE = "notes";
 const KEY = "scratch";
+const DELIVERED_KEY = "delivered-clips";
+const DELIVERED_LIMIT = 1000;
 
 export type StoredNote = { markdown: string; updatedAt: number };
 
@@ -39,8 +41,27 @@ export function readNote(): Promise<StoredNote | undefined> {
   return run<StoredNote | undefined>("readonly", (store) => store.get(KEY));
 }
 
-export function writeNote(note: StoredNote): Promise<void> {
-  return run<void>("readwrite", (store) => store.put(note, KEY));
+export function writeNote(
+  note: StoredNote,
+  deliveredIds?: string[],
+): Promise<void> {
+  return run<void>("readwrite", (store) => {
+    if (deliveredIds) {
+      store.put(deliveredIds.slice(-DELIVERED_LIMIT), DELIVERED_KEY);
+    }
+    return store.put(note, KEY);
+  });
+}
+
+export async function readDelivered(): Promise<Set<string>> {
+  const ids = await run<unknown>("readonly", (store) =>
+    store.get(DELIVERED_KEY),
+  );
+  return new Set(
+    Array.isArray(ids)
+      ? ids.filter((id): id is string => typeof id === "string")
+      : [],
+  );
 }
 
 export function requestPersistence() {
