@@ -1,0 +1,61 @@
+.tiptap p.is-editor-empty:first-child::before {
+  content: attr(data-placeholder);
+  float: left;
+  height: 0;
+  color: #525252;
+  pointer-events: none;
+}
+
+.tiptap ul[data-type="taskList"] {
+  list-style: none;
+  padding-left: 0;
+}
+
+.tiptap ul[data-type="taskList"] li {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.5rem;
+}
+
+.tiptap ul[data-type="taskList"] li > label {
+  flex: none;
+  margin-top: 0.3rem;
+  user-select: none;
+}
+
+.tiptap ul[data-type="taskList"] li > div {
+  flex: 1 1 auto;
+}
+
+.tiptap ul[data-type="taskList"] li > div > p {
+  margin: 0;
+}
+
+.tiptap .tableWrapper {
+  overflow-x: auto;
+}
+
+.tiptap td,
+.tiptap th {
+  position: relative;
+  border: 1px solid rgb(255 255 255 / 0.1);
+  padding: 0.375rem 0.75rem;
+  vertical-align: top;
+}
+
+.tiptap td > p,
+.tiptap th > p {
+  margin: 0;
+}
+
+.tiptap .selectedCell::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: rgb(139 92 246 / 0.15);
+  pointer-events: none;
+}
+
+.tiptap a {
+  cursor: text;
+}

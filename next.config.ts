@@ -4,7 +4,7 @@ import type { NextConfig } from "next";
 
 import { parseEnv } from "./lib/env-schema";
 
-const env = parseEnv();
+parseEnv();
 
 const isDev = process.env.NODE_ENV !== "production";
 
@@ -67,15 +67,6 @@ const nextConfig: NextConfig = {
         as: "*.css",
       },
     },
-  },
-  async redirects() {
-    return [
-      {
-        source: "/",
-        destination: env.HOME_URL,
-        permanent: false,
-      },
-    ];
   },
   async headers() {
     return [{ source: "/:path*", headers: securityHeaders }];

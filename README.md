@@ -1,6 +1,6 @@
 # Folio
 
-The public, read-only site for published Folio notes at `https://folio.adityapunmiya.com/<id>`.
+The public, read-only site for published Folio notes at `https://folio.adityapunmiya.com/<id>`, plus a notepad at `/` that keeps everything in the visitor's browser.
 
 [![React Version](https://img.shields.io/badge/React-19.3-61DAFB?style=flat-square&logo=react)](https://react.dev/)
 [![Next.js](https://img.shields.io/badge/Next.js-16.4-000000?style=flat-square&logo=nextdotjs)](https://nextjs.org/)
@@ -19,12 +19,15 @@ This section explains the technologies and physical layout of the Folio site.
 - **Runtime**: Runs on Bun on Vercel (`vercel.json` sets `bunVersion`), like the Portfolio
 - **Styling**: Tailwind CSS v4 with `@tailwindcss/typography`, Inter loaded through `next/font`, and the dark, violet-accented Markdown look from the Tools app
 - **Storage**: Reads `notes/<id>.json` from Cloudflare R2 over the S3 API, signed with SigV4 by `aws4fetch` (path-style, region `auto`)
-- **Rendering**: Server Components only. Markdown is rendered on the server with `react-markdown`, `remark-gfm` and `rehype-highlight`; raw HTML is skipped
+- **Rendering**: Note pages are Server Components only. Markdown is rendered on the server with `react-markdown`, `remark-gfm` and `rehype-highlight`; raw HTML is skipped
+- **Notepad**: `/` is a static page whose editor loads in the browser only (`next/dynamic` with `ssr: false`). It is built on Tiptap 3 (StarterKit, TableKit, task lists, placeholder and `@tiptap/markdown`), renders Markdown as you type or paste, and saves the note as Markdown in IndexedDB
 - **Link previews**: `generateMetadata` adds Open Graph and Twitter tags for each note, and `app/[id]/opengraph-image.tsx` draws a 1200×630 PNG with `ImageResponse` from `next/og`. The image uses Inter Bold and Medium from `assets/fonts` (SIL Open Font License, see `assets/fonts/OFL.txt`), read from disk once per server
 - **Caching**: Each note is read in a `use cache` function with `cacheLife("max")` and the tag `note:<id>`. The `[id]` route sets `ensureStatic = "navigation"`, so the first visit to a note renders it completely (and can still return a real `404`) and later visits are served from the cache. The Tools service calls `/api/revalidate` after every publish, update or unpublish, which runs `revalidateTag("note:<id>", { expire: 0 })` so the next visit renders fresh content. The Open Graph image reads the note through the same cached function, so it carries the same tag and is refreshed by the same call
 
 ### Project structure
 
+- `app/page.tsx`: The notepad page
+- `components/notepad/`: The notepad editor, its client-only loader, the IndexedDB store, the Markdown paste rule and its styles
 - `app/[id]/page.tsx`: The note page (title, "Updated" date, rendered Markdown) and its link preview metadata
 - `app/[id]/opengraph-image.tsx`: The generated link preview image for a note
 - `app/api/revalidate/route.ts`: Cache invalidation webhook for the Tools service
@@ -47,13 +50,14 @@ This section outlines the capabilities of the Folio site.
 - **Safe Markdown**: GitHub Flavored Markdown with syntax highlighting, no raw HTML, external links open with `rel="noopener noreferrer nofollow"`, and images load from any web address (`http` is upgraded to `https`) without sending a referrer, while relative image paths, which have nothing to point at here, render as their label
 - **Private by default**: Every response sends `X-Robots-Tag: noindex, nofollow`, every page has a `noindex, nofollow` robots meta tag. `robots.txt` allows crawling on purpose: social preview bots (X, LinkedIn) only fetch pages robots.txt allows, and search engines must be able to fetch a page to see its `noindex`
 - **Security headers**: A strict Content Security Policy (images from this site or any `https` address, no `unsafe-eval` in production), HSTS, `X-Frame-Options: DENY` and friends
-- **No tracking**: No analytics and no client code beyond what Next.js ships
+- **No tracking**: No analytics. Note pages ship no client code beyond what Next.js ships; the notepad's editor loads only on `/`
+- **Notepad**: Type or paste plain text or Markdown at `/` and it renders as you go (headings, lists, task lists, tables, code, quotes, links). Pasted plain text that looks like Markdown is parsed as Markdown; pasted HTML is reduced to the same safe set of elements, so scripts, images and embeds are dropped. Links open in a new tab with Ctrl or Cmd + click and carry `rel="noopener noreferrer nofollow"`. The note autosaves to IndexedDB in this browser only (persistent storage is requested), stays in sync across tabs, and can be copied or downloaded as Markdown. `Ctrl`/`Cmd` + `S` saves immediately. Nothing is sent to a server
 - **Link previews**: Shared links unfurl with the note title, a description made from the first 160 characters of the note's prose as plain text, skipping headings, code blocks, tables, rules and lines that are only links, such as a contact line (or "A note shared with Folio"), the update time and a generated image with the title, the "Updated" date and the Folio wordmark on the dark, violet background. Titles longer than three lines end with an ellipsis. Characters that Inter can't draw (such as emoji or CJK) are left out of the image, because `next/og` would otherwise download fallback fonts and emoji from Google Fonts and jsDelivr while rendering; a title with nothing left shows a generic Folio image. Missing notes get the generic image too, never an error
 - **Markdown for agents and tools**: Every note is also available as plain Markdown at `/<id>.md` or through `Accept: text/markdown`, like the Portfolio's pages
 
 ## Platform routing
 
-- `/`: Redirects (`307`) to `https://adityapunmiya.com`
+- `/`: The notepad (static page, editor loaded in the browser)
 - `/<id>`: The published note, or a `404` "This note isn't available" page. Requests that prefer `text/markdown` in `Accept` get the Markdown version instead (`Vary: Accept`)
 - `/<id>.md`: The note as Markdown (`# Title`, `_Updated <date>_`, then the note), with a `Link: rel="canonical"` header pointing at the HTML page. Uses the same cache as the HTML page
 - `/<id>/opengraph-image`: The note's `1200×630` PNG preview, referenced from the page's `og:image` and `twitter:image` tags (with a build hash query string). It is not routed through the proxy, which only handles single-segment paths

@@ -10,6 +10,13 @@
     "format": "prettier --write ."
   },
   "dependencies": {
+    "@tiptap/extension-list": "3.35.2",
+    "@tiptap/extension-table": "3.35.2",
+    "@tiptap/extensions": "3.35.2",
+    "@tiptap/markdown": "3.35.2",
+    "@tiptap/pm": "3.35.2",
+    "@tiptap/react": "3.35.2",
+    "@tiptap/starter-kit": "3.35.2",
     "aws4fetch": "^1.0.20",
     "next": "16.5.1",
     "react": "19.3.1",
@@ -23,7 +30,7 @@
   "devDependencies": {
     "@tailwindcss/turbopack": "4.3.5",
     "@tailwindcss/typography": "^0.5.20",
-    "@types/node": "^26.6.11",
+    "@types/node": "^26.6.12",
     "@types/react": "^19",
     "@types/react-dom": "^19",
     "@typescript/typescript6": "^6.0.2",
