@@ -3,7 +3,7 @@
 The public, read-only site for published Folio notes at `https://folio.adityapunmiya.com/<id>`, plus a notepad at `/` that keeps everything in the visitor's browser.
 
 [![React Version](https://img.shields.io/badge/React-19.3-61DAFB?style=flat-square&logo=react)](https://react.dev/)
-[![Next.js](https://img.shields.io/badge/Next.js-16.4-000000?style=flat-square&logo=nextdotjs)](https://nextjs.org/)
+[![Next.js](https://img.shields.io/badge/Next.js-16.5-000000?style=flat-square&logo=nextdotjs)](https://nextjs.org/)
 [![Tailwind CSS](https://img.shields.io/badge/Tailwind-v4.3-38B2AC?style=flat-square&logo=tailwind-css)](https://tailwindcss.com/)
 
 ## Overview
@@ -42,6 +42,21 @@ This section explains the technologies and physical layout of the Folio site.
 - `proxy.ts`: Sends paths that are not a lowercase UUIDv4 straight to the not-found page, without touching R2 or the cache, and serves the Markdown version for `/<id>.md` or `Accept: text/markdown`
 - `vercel.json`: Selects the Bun runtime on Vercel
 
+### Object format
+
+Each published note is stored as `notes/<id>.json`:
+
+```json
+{
+  "v": 1,
+  "title": "Note title",
+  "updated_at": "2026-12-01T09:30:00Z",
+  "markdown": "# Hello"
+}
+```
+
+Objects that are missing, not valid JSON, or not in this shape are shown as not available.
+
 ## Features
 
 This section outlines the capabilities of the Folio site.
@@ -76,7 +91,7 @@ This section explains how to run the Folio site locally.
 
 ### Configuration
 
-Set these variables in your `.env` file (see `.env.sample`). The app validates them at startup and the build fails when one is missing:
+Copy `.env.sample` to `.env` and fill in these variables. The app validates them at startup, and the build fails when one is missing.
 
 | Variable                  | Description                                                                     | Required |
 | :------------------------ | :------------------------------------------------------------------------------ | :------: |
@@ -86,23 +101,8 @@ Set these variables in your `.env` file (see `.env.sample`). The app validates t
 | `R2_BUCKET`               | Bucket that holds the published notes                                           | **Yes**  |
 | `R2_ENDPOINT`             | Overrides `https://<R2_ACCOUNT_ID>.r2.cloudflarestorage.com`, for local testing |    No    |
 | `FOLIO_PUBLIC_URL`        | This site's own public origin, used for canonical links and preview URLs        | **Yes**  |
-| `HOME_URL`                | Where `/` redirects                                                             | **Yes**  |
+| `HOME_URL`                | The site linked in the notepad's footer, e.g. the Portfolio                     | **Yes**  |
 | `FOLIO_REVALIDATE_SECRET` | Shared secret (32+ characters) the Tools service sends to `/api/revalidate`     | **Yes**  |
-
-### Object format
-
-Each published note is stored as `notes/<id>.json`:
-
-```json
-{
-  "v": 1,
-  "title": "Note title",
-  "updated_at": "2026-12-01T09:30:00Z",
-  "markdown": "# Hello"
-}
-```
-
-Objects that are missing, not valid JSON, or not in this shape are shown as not available.
 
 ### Running locally
 
@@ -113,9 +113,17 @@ bun install
 bun run dev
 ```
 
-Open `http://localhost:3000/<id>` in your browser.
+Open `http://localhost:3000` for the notepad, or `http://localhost:3000/<id>` for a published note.
 
-### Build and run the production server
+### Lint and type-check
+
+```bash
+bun run lint
+bunx --bun tsc --noEmit
+bun run extension:typecheck
+```
+
+### Build for production
 
 Build the app and start the Node server. It serves the revalidation route handler and the proxy, so it is not a static export:
 
