@@ -11,6 +11,7 @@ ignorePatterns = ["next-env.d.ts", "extension/dist/**"]
 
 [lint.settings.better-tailwindcss]
 entryPoint = "app/globals.css"
+rootFontSize = 16
 
 [lint.rules]
 "better-tailwindcss/enforce-canonical-classes" = "warn"
