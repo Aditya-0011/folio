@@ -63,7 +63,7 @@ export default async function NotePage({ params }: NoteProps) {
     >
       <article>
         <header className="mb-10 border-b border-white/10 pb-8">
-          <h1 className="text-3xl leading-tight font-bold tracking-tight text-balance wrap-break-word text-white sm:text-4xl">
+          <h1 className="text-3xl/tight font-bold tracking-tight text-balance wrap-break-word text-white sm:text-4xl/tight">
             {note.title}
           </h1>
           <p className="mt-3 text-sm text-neutral-400">

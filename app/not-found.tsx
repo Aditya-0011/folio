@@ -17,7 +17,7 @@ export default function NotFound() {
       <h1 className="mt-5 text-2xl font-bold tracking-tight text-balance text-white sm:text-3xl">
         This note isn&apos;t available
       </h1>
-      <p className="mt-3 max-w-md text-sm leading-relaxed text-pretty text-neutral-400">
+      <p className="mt-3 max-w-md text-sm/relaxed text-pretty text-neutral-400">
         It may have been unpublished, or the link might be incomplete. Check the
         address and try again.
       </p>
